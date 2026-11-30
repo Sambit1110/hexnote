@@ -1,0 +1,68 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-bone: #ecebe7;
+  --color-paper: #f6f5f2;
+  --color-soot: #151413;
+  --color-graphite: #34332f;
+  --color-ash: #8f8d88;
+  --color-line: #cdcbc5;
+  --color-amber: #e8b04a;
+  --color-prio-high: #d4553f;
+  --color-prio-medium: #e0a43a;
+  --color-prio-low: #7c8ea3;
+
+  --font-display: 'Marcellus', ui-serif, Georgia, serif;
+  --font-ui: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Light by default; dark when the system asks or the user picks it (data-theme on <html>) */
+@layer base {
+  :root {
+    --bg: var(--color-bone);
+    --surface: var(--color-paper);
+    --fg: var(--color-graphite);
+    --muted: var(--color-ash);
+    --rule: var(--color-line);
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) {
+      --bg: #121110;
+      --surface: #1b1a18;
+      --fg: #ecebe7;
+      --muted: #9a9893;
+      --rule: #34332f;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme='dark'] {
+    --bg: #121110;
+    --surface: #1b1a18;
+    --fg: #ecebe7;
+    --muted: #9a9893;
+    --rule: #34332f;
+    color-scheme: dark;
+  }
+  html, body, #root { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  input, textarea, .cm-editor { user-select: text; }
+  :focus-visible { outline: 2px solid var(--color-amber); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+}
+
+@utility ui {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+@utility tnum { font-variant-numeric: tabular-nums; }
