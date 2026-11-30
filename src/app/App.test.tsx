@@ -87,7 +87,7 @@ describe('Hexnote main screen', () => {
   it('renaming the title renames the file and updates [[links]] in other notes', async () => {
     const { user, adapter } = setup({ 'untitled.md': '# Untitled\n', 'other.md': '# Other\nsee [[Untitled]]' })
     await titles()
-    await user.click(screen.getByRole('button', { name: /^Untitled/ }))
+    await user.click(within(screen.getByRole('list', { name: 'Notes' })).getByRole('button', { name: /^Untitled/ }))
     const box = screen.getByRole('textbox', { name: 'Note text' })
     await user.clear(box)
     await user.type(box, '# Thesis plan\nbody')
@@ -101,7 +101,7 @@ describe('Hexnote main screen', () => {
   it('⌘1 sets High (saved as front matter) and ⌘0 clears it', async () => {
     const { user, adapter } = setup({ 'a.md': '# Alpha' })
     await titles()
-    await user.click(screen.getByRole('button', { name: /^Alpha/ }))
+    await user.click(within(screen.getByRole('list', { name: 'Notes' })).getByRole('button', { name: /^Alpha/ }))
     await user.keyboard('{Control>}1{/Control}')
     await advance(600)
     expect(adapter.files.get('a.md')?.text).toBe('---\npriority: high\n---\n# Alpha')
@@ -113,7 +113,7 @@ describe('Hexnote main screen', () => {
   it('deletes to the Trash only after confirming', async () => {
     const { user, adapter } = setup({ 'a.md': '# Alpha', 'b.md': '# Bravo' })
     await titles()
-    await user.click(screen.getByRole('button', { name: /^Alpha/ }))
+    await user.click(within(screen.getByRole('list', { name: 'Notes' })).getByRole('button', { name: /^Alpha/ }))
     await user.click(screen.getByRole('button', { name: 'Delete note' }))
     await user.click(within(screen.getByRole('dialog', { name: 'Delete this note?' })).getByRole('button', { name: 'Cancel' }))
     expect(adapter.trashed).toEqual([])

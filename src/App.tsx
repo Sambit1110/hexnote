@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { useHexnote } from '@/app/useHexnote'
 import { useShortcuts } from '@/app/useShortcuts'
@@ -8,6 +8,10 @@ import { memoryAdapter, type NotesAdapter } from '@/storage/adapter'
 import { tauriAdapter } from '@/storage/tauriAdapter'
 import { Sidebar } from '@/components/Sidebar'
 import { Editor } from '@/components/Editor'
+import { linkAutocomplete } from '@/components/linkAutocomplete'
+import { RelatedPanel } from '@/components/RelatedPanel'
+import { SearchDialog } from '@/components/SearchDialog'
+import { related } from '@/domain/links'
 import { PriorityPicker } from '@/components/PriorityPicker'
 import { ConfirmDelete } from '@/components/ConfirmDelete'
 
@@ -29,6 +33,11 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [, setView] = useState<View>('notes') // the map view arrives in Task 7
   const sel = hx.selected
+  const titles = useRef<string[]>([])
+  titles.current = hx.items.map((i) => i.title)
+  const completion = useMemo(() => [linkAutocomplete(() => titles.current)], [])
+  const relatedItems = useMemo(() => (sel ? related(hx.index, sel.file) : []), [hx.index, sel])
+  const byFile = useMemo(() => new Map(hx.items.map((i) => [i.file, i])), [hx.items])
 
   useShortcuts({
     newNote: () => { setView('notes'); hx.create() },
@@ -88,6 +97,7 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
                   mentions={hx.liveMentions}
                   onOpen={hx.openFile}
                   focusToken={hx.focusToken}
+                  extensions={completion}
                 />
               </div>
             </>
@@ -100,7 +110,11 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
             </div>
           )}
         </main>
+
+        {hx.ready && sel && <RelatedPanel items={relatedItems} lookup={(f) => byFile.get(f)} onOpen={hx.openFile} />}
       </div>
+
+      {overlay === 'search' && <SearchDialog notes={hx.items} onOpen={(f) => { setView('notes'); hx.openFile(f) }} onClose={() => setOverlay(null)} />}
 
       {overlay === 'delete' && sel && (
         <ConfirmDelete title={sel.title} onCancel={() => setOverlay(null)} onConfirm={() => { hx.remove(sel.id); setOverlay(null) }} />

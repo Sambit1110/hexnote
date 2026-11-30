@@ -54,8 +54,10 @@ const theme = EditorView.theme({
   '.cm-hx-mention': { textDecoration: 'underline', textDecorationColor: 'var(--color-amber)', textDecorationThickness: '2px', textUnderlineOffset: '4px', cursor: 'pointer' },
   '.cm-hx-link': { color: 'var(--color-amber)', cursor: 'pointer' },
   '.cm-placeholder': { color: 'var(--muted)' },
-  '.cm-tooltip': { border: '1px solid var(--rule)', backgroundColor: 'var(--bg)', borderRadius: '10px', overflow: 'hidden' },
-  '.cm-tooltip-autocomplete ul li[aria-selected]': { backgroundColor: 'var(--fg)', color: 'var(--bg)' },
+  '&.cm-editor .cm-tooltip.cm-tooltip-autocomplete': { border: '1px solid var(--rule)', backgroundColor: 'var(--surface)', borderRadius: '10px', overflow: 'hidden', boxShadow: '0 12px 32px -12px rgba(0,0,0,.35)' },
+  '&.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--font-ui)', fontSize: '14px', maxHeight: '15em', padding: '4px' },
+  '&.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li': { padding: '6px 10px', borderRadius: '6px', color: 'var(--fg)' },
+  '&.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--fg)', color: 'var(--bg)' },
 })
 
 export interface EditorProps {
