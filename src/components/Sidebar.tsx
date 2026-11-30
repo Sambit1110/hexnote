@@ -20,7 +20,7 @@ export function Sidebar({ notes, selectedId, filter, onFilter, onSelect, onNew, 
   onSearch(): void
 }) {
   return (
-    <aside className="flex w-[260px] shrink-0 flex-col border-r border-[var(--rule)]">
+    <aside className="flex w-[228px] shrink-0 flex-col border-r border-[var(--rule)] xl:w-[260px]">
       <div className="px-3 pt-3">
         <button type="button" onClick={onSearch}
           className="flex h-9 w-full items-center gap-2 rounded-lg border border-[var(--rule)] bg-[var(--surface)] px-3 text-sm text-[var(--muted)] hover:border-[var(--muted)]">

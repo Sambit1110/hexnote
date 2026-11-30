@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fileNameFor, parseNote, renameLinks, serializeNote, titleOf, type Note, type Priority } from '@/domain/note'
 import { buildIndex, scan } from '@/domain/links'
 import { filterNotes, sortNotes, type Filter } from '@/domain/order'
-import type { FileEntry, NotesAdapter } from '@/storage/adapter'
+import { reconcile, type FileEntry, type NotesAdapter } from '@/storage/adapter'
 import { createSaver } from '@/storage/saver'
 import { WELCOME_NOTES } from '@/storage/welcome'
 import { onQuitRequested, quitApp } from './native'
@@ -25,6 +25,7 @@ export function useHexnote(adapter: NotesAdapter) {
   const [skipped, setSkipped] = useState<string[]>([])
   const [ready, setReady] = useState(false)
   const [focusToken, setFocusToken] = useState(0)
+  const [folder, setFolder] = useState('')
 
   /** id → title at the last save (renames rewrite [[links]] from this). */
   const savedTitle = useRef(new Map<string, string>())
@@ -70,6 +71,7 @@ export function useHexnote(adapter: NotesAdapter) {
         await adapter.setConfig('welcomed', 'true') // never seed into a folder that already has notes
       }
       if (!alive) return
+      setFolder(await adapter.folder())
       const loaded = files.map(toItem)
       commit(loaded)
       setIndexed(loaded)
@@ -147,6 +149,66 @@ export function useHexnote(adapter: NotesAdapter) {
     try { await flushAll() } finally { await quitApp() }
   }), [flushAll])
 
+  // ---------- the folder changed outside Hexnote (another app, sync tool, Finder)
+  const refresh = useCallback(async () => {
+    const { files, skipped: bad } = await adapter.list()
+    setSkipped(bad)
+    const onDisk = new Map(files.map((f) => [f.name, f]))
+    const known = new Set<string>()
+    const next: Item[] = []
+    for (const it of itemsRef.current) {
+      known.add(it.file)
+      const disk = onDisk.get(it.file)
+      const dirty = settleTimers.current.has(it.id) || saver.pending(it.file)
+      if (!disk) {
+        if (dirty) next.push(it) // deleted elsewhere, but you're typing in it: the next save recreates it
+        continue
+      }
+      const r = reconcile({ name: it.file, title: it.title, text: serializeNote(it), dirty, mtime: diskTime.current.get(it.id) ?? 0 }, disk)
+      if (r.action === 'reload') {
+        const fresh: Item = { ...parseNote(disk.name, disk.text, disk.mtime), id: it.id }
+        savedTitle.current.set(it.id, fresh.title)
+        diskTime.current.set(it.id, disk.mtime)
+        next.push(fresh)
+      } else if (r.action === 'conflict' && r.conflictName) {
+        const taken = new Set([...onDisk.keys(), ...next.map((n) => n.file)])
+        let name = r.conflictName
+        for (let i = 2; taken.has(name); i++) name = r.conflictName.replace(/\)\.md$/, ` ${i}).md`)
+        const mtime = await adapter.write(name, disk.text)
+        known.add(name)
+        next.push(toItem({ name, text: disk.text, mtime }))
+        diskTime.current.set(it.id, disk.mtime)
+        next.push(it)
+      } else {
+        next.push(it)
+      }
+    }
+    for (const f of files) if (!known.has(f.name)) next.push(toItem(f))
+    commit(next)
+    setSelectedId((cur) => (cur && next.some((i) => i.id === cur) ? cur : sortNotes(next)[0]?.id ?? null))
+  }, [adapter, commit, saver, toItem])
+
+  useEffect(() => {
+    if (!ready) return
+    const onFocus = () => { void enqueue(refresh) }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [ready, enqueue, refresh])
+
+  /** Pick a different notes folder, then load what's in it. */
+  const changeFolder = useCallback(async () => {
+    await flushAll()
+    const picked = await adapter.pickFolder()
+    if (!picked) return
+    setFolder(picked)
+    const { files, skipped: bad } = await adapter.list()
+    const loaded = files.map(toItem)
+    commit(loaded)
+    setIndexed(loaded)
+    setSkipped(bad)
+    setSelectedId(sortNotes(loaded)[0]?.id ?? null)
+  }, [adapter, commit, flushAll, toItem])
+
   // ---------- actions
   const update = useCallback((id: string, patch: Partial<Pick<Note, 'body' | 'priority'>>) => {
     commit(itemsRef.current.map((i) => {
@@ -198,7 +260,9 @@ export function useHexnote(adapter: NotesAdapter) {
   const liveMentions = useMemo(() => (selected ? scan(index, selected.file, selected.body) : []), [index, selected])
 
   return {
-    ready, items, visible, selected, index, filter, skipped, focusToken, liveMentions,
+    ready, items, visible, selected, index, filter, skipped, focusToken, liveMentions, folder,
+    changeFolder,
+    reveal: () => adapter.reveal(),
     setFilter,
     select: setSelectedId,
     openFile,
@@ -207,8 +271,6 @@ export function useHexnote(adapter: NotesAdapter) {
     updateBody: (id: string, body: string) => update(id, { body }),
     setPriority: (id: string, priority: Priority) => update(id, { priority }),
     flushAll,
-    /** For outside-edit handling (Task 8). */
-    internals: { itemsRef, diskTime, settleTimers, saver, commit, toItem, enqueue },
   }
 }
 

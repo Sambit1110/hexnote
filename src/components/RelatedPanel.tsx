@@ -20,7 +20,7 @@ export function RelatedPanel({ items, lookup, onOpen }: {
   onOpen(file: string): void
 }) {
   return (
-    <aside aria-label="Related" className="flex w-[300px] shrink-0 flex-col border-l border-[var(--rule)]">
+    <aside aria-label="Related" className="flex w-[240px] shrink-0 flex-col border-l border-[var(--rule)] xl:w-[300px]">
       <h2 className="ui flex h-12 shrink-0 items-center border-b border-[var(--rule)] px-4 text-[var(--muted)]">Related</h2>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {items.length === 0 ? (

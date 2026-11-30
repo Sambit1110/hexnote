@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Trash2 } from 'lucide-react'
+import { Settings as SettingsIcon, Trash2 } from 'lucide-react'
 import { useHexnote } from '@/app/useHexnote'
 import { useShortcuts } from '@/app/useShortcuts'
 import { isTauri } from '@/app/native'
@@ -13,6 +13,7 @@ import { RelatedPanel } from '@/components/RelatedPanel'
 import { SearchDialog } from '@/components/SearchDialog'
 import { graph, related } from '@/domain/links'
 import { MapView } from '@/components/MapView'
+import { SettingsPanel, type Theme } from '@/components/SettingsPanel'
 import { PriorityPicker } from '@/components/PriorityPicker'
 import { ConfirmDelete } from '@/components/ConfirmDelete'
 
@@ -33,6 +34,18 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
   const hx = useHexnote(store)
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [view, setView] = useState<View>('notes')
+  const [theme, setTheme] = useState<Theme>('system')
+
+  // theme: follow the system unless the user picked light or dark
+  useEffect(() => {
+    void store.getConfig('theme').then((t) => { if (t === 'light' || t === 'dark') setTheme(t) })
+  }, [store])
+  useEffect(() => {
+    const root = document.documentElement
+    if (theme === 'system') root.removeAttribute('data-theme')
+    else root.setAttribute('data-theme', theme)
+  }, [theme])
+  const chooseTheme = (t: Theme) => { setTheme(t); void store.setConfig('theme', t) }
   const sel = hx.selected
   const titles = useRef<string[]>([])
   titles.current = hx.items.map((i) => i.title)
@@ -69,12 +82,22 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
         <nav aria-label="View" className="flex items-center gap-1">
           {(['notes', 'map'] as const).map((v) => (
             <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} title={v === 'map' ? 'Map (⌘M)' : 'Notes'}
-              className={`ui rounded-full px-3 py-1.5 capitalize ${view === v ? 'bg-[var(--surface)] text-[var(--fg)]' : 'text-[var(--muted)] hover:text-[var(--fg)]'}`}>
-              {v}
+              className={`ui rounded-full px-3 py-1.5 ${view === v ? 'bg-[var(--surface)] text-[var(--fg)]' : 'text-[var(--muted)] hover:text-[var(--fg)]'}`}>
+              {v === 'map' ? 'Map' : 'Notes'}
             </button>
           ))}
+          <button type="button" onClick={() => setOverlay('settings')} aria-label="Settings" title="Settings (⌘,)"
+            className="ml-1 grid size-8 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--fg)]">
+            <SettingsIcon className="size-4" aria-hidden />
+          </button>
         </nav>
       </header>
+
+      {hx.skipped.length > 0 && (
+        <p role="status" className="border-b border-[var(--rule)] bg-[var(--surface)] px-4 py-2 text-[13px] text-[var(--muted)]">
+          {hx.skipped.length === 1 ? "1 file couldn't be read and was left untouched." : `${hx.skipped.length} files couldn't be read and were left untouched.`}
+        </p>
+      )}
 
       <div className="flex min-h-0 flex-1">
         <Sidebar
@@ -93,7 +116,7 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
           ) : sel ? (
             <>
               <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[var(--rule)] px-4">
-                <span className="ui text-[var(--muted)]">Edited {ago(sel.mtime)}</span>
+                <span className="ui min-w-0 truncate whitespace-nowrap text-[var(--muted)]">Edited {ago(sel.mtime)}</span>
                 <div className="flex items-center gap-2">
                   <PriorityPicker value={sel.priority} onChange={(p) => hx.setPriority(sel.id, p)} />
                   <button type="button" onClick={() => setOverlay('delete')} aria-label="Delete note" title="Delete note"
@@ -127,6 +150,10 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
         {hx.ready && sel && view === 'notes' && <RelatedPanel items={relatedItems} lookup={(f) => byFile.get(f)} onOpen={hx.openFile} />}
       </div>
 
+      {overlay === 'settings' && (
+        <SettingsPanel folder={hx.folder} theme={theme} onTheme={chooseTheme} onReveal={() => void hx.reveal()}
+          onChangeFolder={() => void hx.changeFolder()} onClose={() => setOverlay(null)} />
+      )}
       {overlay === 'search' && <SearchDialog notes={hx.items} onOpen={(f) => { setView('notes'); hx.openFile(f) }} onClose={() => setOverlay(null)} />}
 
       {overlay === 'delete' && sel && (
