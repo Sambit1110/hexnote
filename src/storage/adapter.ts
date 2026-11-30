@@ -29,8 +29,11 @@ export type MemoryAdapter = NotesAdapter & {
 }
 
 export function memoryAdapter(initial: Record<string, string> = {}, opts: { skipped?: string[] } = {}): MemoryAdapter {
+  // real-looking timestamps (so "edited 2 min ago" reads right), always increasing
+  const base = Date.now()
   let clock = 1
-  const files = new Map(Object.entries(initial).map(([name, text]) => [name, { text, mtime: clock++ }]))
+  const tick = () => base + clock++
+  const files = new Map(Object.entries(initial).map(([name, text]) => [name, { text, mtime: tick() }]))
   const trashed: string[] = []
   const config = new Map<string, string>()
   return {
@@ -43,7 +46,7 @@ export function memoryAdapter(initial: Record<string, string> = {}, opts: { skip
       return { files: out, skipped: opts.skipped ?? [] }
     },
     async write(name, text) {
-      const mtime = clock++
+      const mtime = tick()
       files.set(name, { text, mtime })
       return mtime
     },

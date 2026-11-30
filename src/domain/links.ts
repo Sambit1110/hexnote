@@ -22,6 +22,10 @@ export interface Index {
   incoming: Map<string, Set<string>>
   /** file → its most significant words with weights. */
   top: Map<string, Map<string, number>>
+  /** lower-cased title → file (first note wins when titles repeat). */
+  byTitle: Map<string, string>
+  /** auto-linkable titles grouped by their first word, longest first. */
+  byFirstWord: Map<string, Candidate[]>
 }
 
 const TOKEN = /[\p{L}\p{N}]+/gu
@@ -42,6 +46,48 @@ function eligible(title: string): boolean {
   if (title.length < 3 || !WORDCHAR.test(title[0])) return false
   const words = title.toLowerCase().match(TOKEN) ?? []
   return words.some((w) => !STOP_WORDS.has(w))
+}
+
+function scanText(byTitle: Map<string, string>, byFirstWord: Map<string, Candidate[]>, file: string, body: string) {
+  let text = maskCode(body)
+  const found: Mention[] = []
+  const targets = new Map<string, 'link' | 'mentions'>()
+
+  // [[manual links]] first; then blank them so their text isn't matched again
+  text = text.replace(/\[\[([^[\]\n]+?)\]\]/g, (m, inner: string, offset: number) => {
+    const target = byTitle.get(inner.trim().toLowerCase())
+    if (target && target !== file) {
+      found.push({ from: offset, to: offset + m.length, target, kind: 'link' })
+      targets.set(target, 'link')
+    }
+    return ' '.repeat(m.length)
+  })
+
+  const lower = text.toLowerCase()
+  const token = new RegExp(TOKEN.source, 'gu')
+  let skipUntil = -1
+  for (let t = token.exec(lower); t; t = token.exec(lower)) {
+    if (t.index < skipUntil) continue
+    const list = byFirstWord.get(t[0])
+    if (!list) continue
+    for (const c of list) {
+      if (c.file === file) continue
+      const end = t.index + c.lower.length
+      if (lower.startsWith(c.lower, t.index) && !(end < lower.length && WORDCHAR.test(lower[end]))) {
+        found.push({ from: t.index, to: end, target: c.file, kind: 'mention' })
+        if (!targets.has(c.file)) targets.set(c.file, 'mentions')
+        skipUntil = end
+        break
+      }
+    }
+  }
+  found.sort((a, b) => a.from - b.from)
+  return { found, targets }
+}
+
+/** Mentions in text that may not be saved yet (the editor's live text), using the index's titles. */
+export function scan(index: Index, file: string, text: string): Mention[] {
+  return scanText(index.byTitle, index.byFirstWord, file, text).found
 }
 
 export function buildIndex(notes: Note[]): Index {
@@ -69,40 +115,7 @@ export function buildIndex(notes: Note[]): Index {
   for (const n of notes) incoming.set(n.file, new Set())
 
   for (const n of notes) {
-    let text = maskCode(n.body)
-    const found: Mention[] = []
-    const targets = new Map<string, 'link' | 'mentions'>()
-
-    // [[manual links]] first; then blank them so their text isn't matched again
-    text = text.replace(/\[\[([^[\]\n]+?)\]\]/g, (m, inner: string, offset: number) => {
-      const target = byTitle.get(inner.trim().toLowerCase())
-      if (target && target !== n.file) {
-        found.push({ from: offset, to: offset + m.length, target, kind: 'link' })
-        targets.set(target, 'link')
-      }
-      return ' '.repeat(m.length)
-    })
-
-    const lower = text.toLowerCase()
-    TOKEN.lastIndex = 0
-    let skipUntil = -1
-    for (let t = TOKEN.exec(lower); t; t = TOKEN.exec(lower)) {
-      if (t.index < skipUntil) continue
-      const list = byFirstWord.get(t[0])
-      if (!list) continue
-      for (const c of list) {
-        if (c.file === n.file) continue
-        const end = t.index + c.lower.length
-        if (lower.startsWith(c.lower, t.index) && !(end < lower.length && WORDCHAR.test(lower[end]))) {
-          found.push({ from: t.index, to: end, target: c.file, kind: 'mention' })
-          if (!targets.has(c.file)) targets.set(c.file, 'mentions')
-          skipUntil = end
-          break
-        }
-      }
-    }
-
-    found.sort((a, b) => a.from - b.from)
+    const { found, targets } = scanText(byTitle, byFirstWord, n.file, n.body)
     mentions.set(n.file, found)
     out.set(n.file, targets)
     for (const target of targets.keys()) incoming.get(target)?.add(n.file)
@@ -128,7 +141,7 @@ export function buildIndex(notes: Note[]): Index {
     top.set(file, new Map(scored.slice(0, TOP_TERMS)))
   }
 
-  return { notes: byFile, mentions, out, incoming, top }
+  return { notes: byFile, mentions, out, incoming, top, byTitle, byFirstWord }
 }
 
 export function mentionsIn(index: Index, file: string): Mention[] {

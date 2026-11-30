@@ -1,7 +1,110 @@
-export default function App() {
+import { useEffect, useMemo, useState } from 'react'
+import { Trash2 } from 'lucide-react'
+import { useHexnote } from '@/app/useHexnote'
+import { useShortcuts } from '@/app/useShortcuts'
+import { isTauri } from '@/app/native'
+import { ago } from '@/domain/order'
+import { memoryAdapter, type NotesAdapter } from '@/storage/adapter'
+import { tauriAdapter } from '@/storage/tauriAdapter'
+import { Sidebar } from '@/components/Sidebar'
+import { Editor } from '@/components/Editor'
+import { PriorityPicker } from '@/components/PriorityPicker'
+import { ConfirmDelete } from '@/components/ConfirmDelete'
+
+export type Overlay = 'search' | 'settings' | 'delete' | null
+export type View = 'notes' | 'map'
+
+export function Mark({ className = '' }: { className?: string }) {
   return (
-    <main className="grid h-full place-items-center">
-      <p className="font-display text-3xl tracking-[0.08em]">Hexnote</p>
-    </main>
+    <svg viewBox="0 0 32 32" className={className} aria-hidden>
+      <path d="M16 2.5 L27.7 9.25 V22.75 L16 29.5 L4.3 22.75 V9.25 Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M10.5 12.5h11M10.5 16h11M10.5 19.5h7" stroke="var(--color-amber)" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+export default function App({ adapter }: { adapter?: NotesAdapter }) {
+  const store = useMemo(() => adapter ?? (isTauri() ? tauriAdapter() : memoryAdapter()), [adapter])
+  const hx = useHexnote(store)
+  const [overlay, setOverlay] = useState<Overlay>(null)
+  const [, setView] = useState<View>('notes') // the map view arrives in Task 7
+  const sel = hx.selected
+
+  useShortcuts({
+    newNote: () => { setView('notes'); hx.create() },
+    search: () => setOverlay((o) => (o === 'search' ? null : 'search')),
+    map: () => setView((v) => (v === 'map' ? 'notes' : 'map')),
+    priority: (p) => { if (sel) hx.setPriority(sel.id, p) },
+    settings: () => setOverlay((o) => (o === 'settings' ? null : 'settings')),
+    escape: () => setOverlay(null),
+  })
+
+  // keep "edited 2 min ago" fresh
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 30_000)
+    return () => clearInterval(t)
+  }, [])
+
+  return (
+    <div className="flex h-full flex-col">
+      <header className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--rule)] px-4" data-tauri-drag-region>
+        <div className="flex items-center gap-2">
+          <Mark className="size-5" />
+          <span className="font-display text-lg tracking-[0.08em]">HEXNOTE</span>
+          <span className="ui ml-1 rounded-full border border-[var(--rule)] px-2 py-0.5 text-[var(--muted)]">Beta</span>
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        <Sidebar
+          notes={hx.visible}
+          selectedId={sel?.id ?? null}
+          filter={hx.filter}
+          onFilter={hx.setFilter}
+          onSelect={(id) => { setView('notes'); hx.select(id) }}
+          onNew={() => { setView('notes'); hx.create() }}
+          onSearch={() => setOverlay('search')}
+        />
+
+        <main className="flex min-w-0 flex-1 flex-col">
+          {!hx.ready ? null : sel ? (
+            <>
+              <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[var(--rule)] px-4">
+                <span className="ui text-[var(--muted)]">Edited {ago(sel.mtime)}</span>
+                <div className="flex items-center gap-2">
+                  <PriorityPicker value={sel.priority} onChange={(p) => hx.setPriority(sel.id, p)} />
+                  <button type="button" onClick={() => setOverlay('delete')} aria-label="Delete note" title="Delete note"
+                    className="grid size-8 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--fg)]">
+                    <Trash2 className="size-4" aria-hidden />
+                  </button>
+                </div>
+              </div>
+              <div className="min-h-0 flex-1">
+                <Editor
+                  key={sel.id}
+                  value={sel.body}
+                  onChange={(v) => hx.updateBody(sel.id, v)}
+                  mentions={hx.liveMentions}
+                  onOpen={hx.openFile}
+                  focusToken={hx.focusToken}
+                />
+              </div>
+            </>
+          ) : (
+            <div className="grid flex-1 place-items-center p-10 text-center">
+              <div>
+                <p className="font-display text-3xl">Nothing open</p>
+                <p className="mt-2 text-sm text-[var(--muted)]">Pick a note on the left, or press ⌘N to start a new one.</p>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {overlay === 'delete' && sel && (
+        <ConfirmDelete title={sel.title} onCancel={() => setOverlay(null)} onConfirm={() => { hx.remove(sel.id); setOverlay(null) }} />
+      )}
+    </div>
   )
 }

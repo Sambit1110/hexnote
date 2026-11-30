@@ -125,3 +125,13 @@ describe('performance with 1,000 notes', () => {
     expect(lookup).toBeLessThan(5)
   })
 })
+
+describe('scan (live text in the editor)', () => {
+  it('finds mentions in unsaved text using the current titles', async () => {
+    const { scan } = await import('./links')
+    const idx = buildIndex(base())
+    const text = '# Draft\nCheck the Reading List and [[Plan]].'
+    const ms = scan(idx, 'draft.md', text)
+    expect(ms.map((m) => [text.slice(m.from, m.to), m.kind])).toEqual([['Reading List', 'mention'], ['[[Plan]]', 'link']])
+  })
+})

@@ -8,5 +8,5 @@ it('runs the test setup', () => {
 
 it('renders the Hexnote shell', () => {
   render(<App />)
-  expect(screen.getByText('Hexnote')).toBeInTheDocument()
+  expect(screen.getByText('HEXNOTE')).toBeInTheDocument()
 })
