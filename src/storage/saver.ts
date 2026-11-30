@@ -4,7 +4,12 @@ import type { NotesAdapter } from './adapter'
  * Debounced, per-file saving. Writes run one after another, and flush() waits for any write
  * already under way, so quitting never cuts a write in half (the pattern Hexflow ships).
  */
-export function createSaver(a: NotesAdapter, delayMs = 500, onSaved?: (name: string, mtime: number) => void) {
+export function createSaver(
+  a: NotesAdapter,
+  delayMs = 500,
+  onSaved?: (name: string, mtime: number) => void,
+  onError?: (name: string, err: unknown) => void,
+) {
   const pending = new Map<string, string>()
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   let inflight: Promise<void> = Promise.resolve()
@@ -19,9 +24,10 @@ export function createSaver(a: NotesAdapter, delayMs = 500, onSaved?: (name: str
       try {
         const mtime = await a.write(name, text)
         onSaved?.(name, mtime)
-      } catch {
-        // keep the text so the next save or flush retries it
+      } catch (err) {
+        // keep the text so the next save or flush retries it, and tell the app
         if (!pending.has(name)) pending.set(name, text)
+        onError?.(name, err)
       }
     })
     return inflight

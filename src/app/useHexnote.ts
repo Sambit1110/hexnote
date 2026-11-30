@@ -26,6 +26,8 @@ export function useHexnote(adapter: NotesAdapter) {
   const [ready, setReady] = useState(false)
   const [focusToken, setFocusToken] = useState(0)
   const [folder, setFolder] = useState('')
+  /** Something is wrong with the notes folder: the app says so instead of failing quietly. */
+  const [problem, setProblem] = useState<'load' | 'save' | null>(null)
 
   /** id → title at the last save (renames rewrite [[links]] from this). */
   const savedTitle = useRef(new Map<string, string>())
@@ -35,10 +37,16 @@ export function useHexnote(adapter: NotesAdapter) {
   /** File operations run one at a time, in order. */
   const queue = useRef<Promise<void>>(Promise.resolve())
 
-  const saver = useMemo(() => createSaver(adapter, SETTLE_MS, (name, mtime) => {
-    const it = itemsRef.current.find((i) => i.file === name)
-    if (it) diskTime.current.set(it.id, mtime)
-  }), [adapter])
+  const saver = useMemo(() => createSaver(
+    adapter,
+    SETTLE_MS,
+    (name, mtime) => {
+      const it = itemsRef.current.find((i) => i.file === name)
+      if (it) diskTime.current.set(it.id, mtime)
+      setProblem((p) => (p === 'save' ? null : p))
+    },
+    () => setProblem('save'),
+  ), [adapter])
 
   const commit = useCallback((next: Item[]) => {
     itemsRef.current = next
@@ -61,23 +69,29 @@ export function useHexnote(adapter: NotesAdapter) {
   useEffect(() => {
     let alive = true
     void (async () => {
-      let { files, skipped: bad } = await adapter.list()
-      const welcomed = (await adapter.getConfig('welcomed')) === 'true'
-      if (!welcomed) {
-        if (!files.length) {
-          for (const [name, text] of Object.entries(WELCOME_NOTES)) await adapter.write(name, text)
-          ;({ files, skipped: bad } = await adapter.list())
+      try {
+        let { files, skipped: bad } = await adapter.list()
+        const welcomed = (await adapter.getConfig('welcomed')) === 'true'
+        if (!welcomed) {
+          if (!files.length) {
+            for (const [name, text] of Object.entries(WELCOME_NOTES)) await adapter.write(name, text)
+            ;({ files, skipped: bad } = await adapter.list())
+          }
+          await adapter.setConfig('welcomed', 'true') // never seed into a folder that already has notes
         }
-        await adapter.setConfig('welcomed', 'true') // never seed into a folder that already has notes
+        if (!alive) return
+        setFolder(await adapter.folder())
+        const loaded = files.map(toItem)
+        commit(loaded)
+        setIndexed(loaded)
+        setSkipped(bad)
+        setSelectedId(sortNotes(loaded)[0]?.id ?? null)
+      } catch {
+        if (!alive) return
+        setProblem('load')
+        setFolder(await adapter.folder().catch(() => ''))
       }
-      if (!alive) return
-      setFolder(await adapter.folder())
-      const loaded = files.map(toItem)
-      commit(loaded)
-      setIndexed(loaded)
-      setSkipped(bad)
-      setSelectedId(sortNotes(loaded)[0]?.id ?? null)
-      setReady(true)
+      if (alive) setReady(true)
     })()
     return () => { alive = false }
   }, [adapter, commit, toItem])
@@ -201,7 +215,10 @@ export function useHexnote(adapter: NotesAdapter) {
     const picked = await adapter.pickFolder()
     if (!picked) return
     setFolder(picked)
-    const { files, skipped: bad } = await adapter.list()
+    let listing
+    try { listing = await adapter.list() } catch { setProblem('load'); return }
+    setProblem(null)
+    const { files, skipped: bad } = listing
     const loaded = files.map(toItem)
     commit(loaded)
     setIndexed(loaded)
@@ -260,7 +277,7 @@ export function useHexnote(adapter: NotesAdapter) {
   const liveMentions = useMemo(() => (selected ? scan(index, selected.file, selected.body) : []), [index, selected])
 
   return {
-    ready, items, visible, selected, index, filter, skipped, focusToken, liveMentions, folder,
+    ready, items, visible, selected, index, filter, skipped, focusToken, liveMentions, folder, problem,
     changeFolder,
     reveal: () => adapter.reveal(),
     setFilter,

@@ -93,6 +93,16 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
         </nav>
       </header>
 
+      {hx.problem && (
+        <div role="alert" className="flex items-center justify-between gap-4 border-b border-[var(--color-prio-high)] bg-[color-mix(in_srgb,var(--color-prio-high)_14%,var(--bg))] px-4 py-2.5 text-[13px]">
+          <span>
+            {hx.problem === 'save'
+              ? <>Hexnote can't save your notes to <b>{hx.folder || 'the notes folder'}</b>. Your latest text is still here; check that Hexnote may use this folder, or pick another.</>
+              : <>Hexnote can't open your notes folder{hx.folder ? <> (<b>{hx.folder}</b>)</> : null}. Check that Hexnote may use it, or pick another.</>}
+          </span>
+          <button type="button" onClick={() => setOverlay('settings')} className="ui shrink-0 rounded-full border border-current px-3 py-1.5">Open settings</button>
+        </div>
+      )}
       {hx.skipped.length > 0 && (
         <p role="status" className="border-b border-[var(--rule)] bg-[var(--surface)] px-4 py-2 text-[13px] text-[var(--muted)]">
           {hx.skipped.length === 1 ? "1 file couldn't be read and was left untouched." : `${hx.skipped.length} files couldn't be read and were left untouched.`}

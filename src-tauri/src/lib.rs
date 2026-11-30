@@ -74,15 +74,20 @@ pub fn run() {
                 &PredefinedMenuItem::select_all(handle, None)?,
             ])?;
             let window_menu = Submenu::with_items(handle, "Window", true, &[
-                &PredefinedMenuItem::minimize(handle, None)?,
+                // our own Minimize with no shortcut: ⌘M belongs to the map
+                &MenuItem::with_id(handle, "minimize", "Minimize", true, None::<&str>)?,
                 &PredefinedMenuItem::close_window(handle, None)?,
             ])?;
             Menu::with_items(handle, &[&app_menu, &edit_menu, &window_menu])
         })
-        .on_menu_event(|app, event| {
-            if event.id.as_ref() == "app-quit" {
-                request_quit(app);
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "app-quit" => request_quit(app),
+            "minimize" => {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.minimize();
+                }
             }
+            _ => {}
         });
 
     let app = builder
@@ -111,4 +116,17 @@ pub fn run() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    /// ⌘M opens Hexnote's map. A macOS menu item bound to ⌘M (the stock Minimize, or anything
+    /// using CmdOrCtrl+M) would swallow the key before the window ever sees it.
+    #[test]
+    fn menu_leaves_cmd_m_for_the_map() {
+        let src = include_str!("lib.rs");
+        let menu = &src[src.find("let app_menu").unwrap()..src.find("Menu::with_items(handle, &[&app_menu").unwrap()];
+        assert!(!menu.contains("PredefinedMenuItem::minimize"), "Minimize takes ⌘M on macOS");
+        assert!(!menu.contains("\"CmdOrCtrl+M\""), "a menu item takes ⌘M");
+    }
 }
