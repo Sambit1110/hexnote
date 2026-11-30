@@ -11,7 +11,8 @@ import { Editor } from '@/components/Editor'
 import { linkAutocomplete } from '@/components/linkAutocomplete'
 import { RelatedPanel } from '@/components/RelatedPanel'
 import { SearchDialog } from '@/components/SearchDialog'
-import { related } from '@/domain/links'
+import { graph, related } from '@/domain/links'
+import { MapView } from '@/components/MapView'
 import { PriorityPicker } from '@/components/PriorityPicker'
 import { ConfirmDelete } from '@/components/ConfirmDelete'
 
@@ -31,13 +32,15 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
   const store = useMemo(() => adapter ?? (isTauri() ? tauriAdapter() : memoryAdapter()), [adapter])
   const hx = useHexnote(store)
   const [overlay, setOverlay] = useState<Overlay>(null)
-  const [, setView] = useState<View>('notes') // the map view arrives in Task 7
+  const [view, setView] = useState<View>('notes')
   const sel = hx.selected
   const titles = useRef<string[]>([])
   titles.current = hx.items.map((i) => i.title)
   const completion = useMemo(() => [linkAutocomplete(() => titles.current)], [])
   const relatedItems = useMemo(() => (sel ? related(hx.index, sel.file) : []), [hx.index, sel])
   const byFile = useMemo(() => new Map(hx.items.map((i) => [i.file, i])), [hx.items])
+  const mapGraph = useMemo(() => graph(hx.index), [hx.index])
+  const openFromMap = (file: string) => { setView('notes'); hx.openFile(file) }
 
   useShortcuts({
     newNote: () => { setView('notes'); hx.create() },
@@ -63,6 +66,14 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
           <span className="font-display text-lg tracking-[0.08em]">HEXNOTE</span>
           <span className="ui ml-1 rounded-full border border-[var(--rule)] px-2 py-0.5 text-[var(--muted)]">Beta</span>
         </div>
+        <nav aria-label="View" className="flex items-center gap-1">
+          {(['notes', 'map'] as const).map((v) => (
+            <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} title={v === 'map' ? 'Map (⌘M)' : 'Notes'}
+              className={`ui rounded-full px-3 py-1.5 capitalize ${view === v ? 'bg-[var(--surface)] text-[var(--fg)]' : 'text-[var(--muted)] hover:text-[var(--fg)]'}`}>
+              {v}
+            </button>
+          ))}
+        </nav>
       </header>
 
       <div className="flex min-h-0 flex-1">
@@ -77,7 +88,9 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
         />
 
         <main className="flex min-w-0 flex-1 flex-col">
-          {!hx.ready ? null : sel ? (
+          {!hx.ready ? null : view === 'map' ? (
+            <MapView graph={mapGraph} selected={sel?.file ?? null} onOpen={openFromMap} />
+          ) : sel ? (
             <>
               <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[var(--rule)] px-4">
                 <span className="ui text-[var(--muted)]">Edited {ago(sel.mtime)}</span>
@@ -111,7 +124,7 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
           )}
         </main>
 
-        {hx.ready && sel && <RelatedPanel items={relatedItems} lookup={(f) => byFile.get(f)} onOpen={hx.openFile} />}
+        {hx.ready && sel && view === 'notes' && <RelatedPanel items={relatedItems} lookup={(f) => byFile.get(f)} onOpen={hx.openFile} />}
       </div>
 
       {overlay === 'search' && <SearchDialog notes={hx.items} onOpen={(f) => { setView('notes'); hx.openFile(f) }} onClose={() => setOverlay(null)} />}
