@@ -34,4 +34,16 @@ Press ⌘M to see the map: every note is a dot, and every link is a line. Busy n
 
 Go back to Welcome to Hexnote whenever you like.
 `,
+  'how-to-revise.md': `# How to revise
+
+Write a flashcard on its own line: the question, two colons, then the answer. Open Revise at the top to go through the cards due today.
+
+What does ⌘K do in Hexnote? :: It searches all your notes.
+How do you link to a note on purpose? :: Type two square brackets and pick the note.
+What does a High priority do? :: Keeps the note at the top of the list.
+
+Got a textbook chapter as a PDF? Click From a chapter at the bottom left. Hexnote copies its headings, definitions, formulas and key terms into a note, with flashcards, and every line links back to its page.
+
+Start again from Welcome to Hexnote whenever you like.
+`,
 }

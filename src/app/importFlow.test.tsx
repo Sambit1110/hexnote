@@ -49,3 +49,19 @@ describe('notes from a chapter', () => {
     await waitFor(() => expect(titles()).toContain('Cell Structure'))
   })
 })
+
+describe('revise tab', () => {
+  it('counts the cards due and opens them', async () => {
+    const adapter = memoryAdapter({ 'bio.md': '# Bio\nWhat is osmosis? :: Water moving.\nWhat is a cell? :: The unit of life.\n' })
+    adapter.config.set('welcomed', 'true')
+    const user = userEvent.setup()
+    render(<App adapter={adapter} />)
+    const tab = await screen.findByRole('button', { name: 'Revise 2' })
+    await user.click(tab)
+    expect(screen.getByText('What is osmosis?')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Show answer' }))
+    await user.click(screen.getByRole('button', { name: 'Easy · in 3 days' }))
+    await waitFor(() => expect(adapter.config.get('reviews')).toContain('"interval":3'))
+    expect(screen.getByRole('button', { name: 'Revise 1' })).toBeInTheDocument()
+  })
+})

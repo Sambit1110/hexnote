@@ -3,6 +3,7 @@ import { memoryAdapter, reconcile } from './adapter'
 import { WELCOME_NOTES } from './welcome'
 import { buildIndex, related } from '@/domain/links'
 import { parseNote } from '@/domain/note'
+import { parseCards } from '@/domain/cards'
 
 describe('memoryAdapter', () => {
   it('lists, writes, renames and trashes', async () => {
@@ -52,9 +53,10 @@ describe('reconcile', () => {
 })
 
 describe('welcome notes', () => {
-  it('are three notes that link to each other, one marked high priority', () => {
+  it('are four notes that link to each other, one marked high priority, with example flashcards', () => {
     const notes = Object.entries(WELCOME_NOTES).map(([f, t]) => parseNote(f, t, 0))
-    expect(notes.map((n) => n.title)).toEqual(['Welcome to Hexnote', 'How linking works', 'Priorities and the map'])
+    expect(notes.map((n) => n.title)).toEqual(['Welcome to Hexnote', 'How linking works', 'Priorities and the map', 'How to revise'])
+    expect(parseCards(WELCOME_NOTES['how-to-revise.md'], 'how-to-revise.md')).toHaveLength(3)
     expect(notes.filter((n) => n.priority === 'high')).toHaveLength(1)
     const idx = buildIndex(notes)
     for (const n of notes) expect(related(idx, n.file).length).toBeGreaterThan(0)

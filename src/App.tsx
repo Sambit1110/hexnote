@@ -19,9 +19,13 @@ import { ConfirmDelete } from '@/components/ConfirmDelete'
 import { ChapterDialog } from '@/components/ChapterDialog'
 import { importChapter, type ImportDeps } from '@/chapter/importChapter'
 import { readImages, readPdf } from '@/chapter/readPdf'
+import { ReviseView } from '@/components/ReviseView'
+import { useReviews } from '@/app/useReviews'
+import { parseCards } from '@/domain/cards'
+import { dayOf, queue } from '@/domain/review'
 
 export type Overlay = 'search' | 'settings' | 'delete' | 'chapter' | null
-export type View = 'notes' | 'map'
+export type View = 'notes' | 'map' | 'revise'
 
 export function Mark({ className = '' }: { className?: string }) {
   return (
@@ -62,6 +66,11 @@ export default function App({ adapter, readers = READERS }: { adapter?: NotesAda
   const byFile = useMemo(() => new Map(hx.items.map((i) => [i.file, i])), [hx.items])
   const mapGraph = useMemo(() => graph(hx.index), [hx.index])
   const openFromMap = (file: string) => { setView('notes'); hx.openFile(file) }
+  const rv = useReviews(store)
+  const today = dayOf(new Date())
+  // cards from the most recently edited notes come first, so new cards follow what you're studying now
+  const allCards = useMemo(() => [...hx.items].sort((a, b) => b.mtime - a.mtime).flatMap((i) => parseCards(i.body, i.file)), [hx.items])
+  const dueCount = useMemo(() => queue(allCards, rv.reviews, today).length, [allCards, rv.reviews, today])
 
   useShortcuts({
     newNote: () => { setView('notes'); hx.create() },
@@ -95,10 +104,13 @@ export default function App({ adapter, readers = READERS }: { adapter?: NotesAda
           <span className="ui ml-1 rounded-full border border-[var(--rule)] px-2 py-0.5 text-[var(--muted)]">Beta</span>
         </div>
         <nav aria-label="View" className="flex items-center gap-1">
-          {(['notes', 'map'] as const).map((v) => (
-            <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} title={v === 'map' ? 'Map (⌘M)' : 'Notes'}
-              className={`ui rounded-full px-3 py-1.5 ${view === v ? 'bg-[var(--surface)] text-[var(--fg)]' : 'text-[var(--muted)] hover:text-[var(--fg)]'}`}>
-              {v === 'map' ? 'Map' : 'Notes'}
+          {(['notes', 'map', 'revise'] as const).map((v) => (
+            <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} title={v === 'map' ? 'Map (⌘M)' : v === 'revise' ? 'Revise today’s flashcards' : 'Notes'}
+              className={`ui flex items-center gap-1.5 rounded-full px-3 py-1.5 ${view === v ? 'bg-[var(--surface)] text-[var(--fg)]' : 'text-[var(--muted)] hover:text-[var(--fg)]'}`}>
+              {v === 'map' ? 'Map' : v === 'revise' ? (rv.ready && dueCount > 0 ? 'Revise ' : 'Revise') : 'Notes'}
+              {v === 'revise' && rv.ready && dueCount > 0 && (
+                <span className="min-w-5 rounded-full bg-[var(--color-amber)] px-1.5 text-center text-[11px] leading-5 text-[#151413]">{dueCount}</span>
+              )}
             </button>
           ))}
           <button type="button" onClick={() => setOverlay('settings')} aria-label="Settings" title="Settings (⌘,)"
@@ -137,7 +149,12 @@ export default function App({ adapter, readers = READERS }: { adapter?: NotesAda
         />
 
         <main className="flex min-w-0 flex-1 flex-col">
-          {!hx.ready ? null : view === 'map' ? (
+          {!hx.ready ? null : view === 'revise' ? (
+            rv.ready ? (
+              <ReviseView cards={allCards} reviews={rv.reviews} today={today}
+                titleOf={(f) => byFile.get(f)?.title ?? f} onGrade={rv.grade} onOpen={openFromMap} />
+            ) : null
+          ) : view === 'map' ? (
             <MapView graph={mapGraph} selected={sel?.file ?? null} onOpen={openFromMap} />
           ) : sel ? (
             <>
