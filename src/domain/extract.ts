@@ -232,18 +232,24 @@ export function buildChapter(lines: Line[], pages: number, fileName: string): Ch
 
   const raw: RawSection[] = []
   let block: Block | null = null
+  let afterFormula = false
   clean.forEach((l, i) => {
     if (i === titleIdx) { block = null; return }
     if (heads[i]) {
       raw.push({ heading: l.text, page: l.page, blocks: [], isDefault: false })
       block = null
+      afterFormula = false
       return
     }
     if (!raw.length) raw.push({ heading: title, page: l.page, blocks: [], isDefault: true })
     const sec = raw[raw.length - 1]
     const bullet = BULLET.test(l.text)
     const em = emphasisOf(l)
-    if (!block || bullet || l.gapBefore >= 1 || l.page !== block.page) {
+    // a formula on its own line (a display equation) is a block of its own, and so is what follows it
+    const formula = isFormula(l.text)
+    const fresh = formula || afterFormula
+    afterFormula = formula
+    if (!block || fresh || bullet || l.gapBefore >= 1 || l.page !== block.page) {
       block = { text: l.text, page: l.page, emphasis: em, bullet }
       sec.blocks.push(block)
     } else {

@@ -148,3 +148,19 @@ describe('buildChapter', () => {
     expect(ch.sections[0].points[0].kind).toBe('definition')
   })
 })
+
+describe('buildChapter, formulas on their own line', () => {
+  it('keeps a formula line apart from the tightly spaced sentences around it', () => {
+    const ch = buildChapter([
+      L('Chapter 5 Motion and Forces', { size: 20 }),
+      L('5.4 Newton’s second law', { size: 14, gap: 1 }),
+      L('The force on a body equals its mass multiplied by its acceleration:'),
+      L('F = ma'),
+      L('The SI unit of force is called the newton. One newton gives a mass of one kilogram an'),
+      L('acceleration of one metre per second squared.'),
+    ], 1, 'ch5.pdf')
+    const points = ch.sections[0].points
+    expect(points).toContainEqual(expect.objectContaining({ kind: 'formula', text: 'F = ma' }))
+    expect(points).toContainEqual(expect.objectContaining({ kind: 'definition', text: 'The SI unit of force is called the newton.' }))
+  })
+})
