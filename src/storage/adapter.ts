@@ -20,12 +20,17 @@ export interface NotesAdapter {
   reveal(): Promise<void>
   getConfig(key: string): Promise<string | null>
   setConfig(key: string, value: string): Promise<void>
+  /** Keeps a copy of an imported chapter in the notes folder's hidden `.sources` folder. */
+  saveSource(name: string, bytes: Uint8Array): Promise<void>
+  /** The copy's bytes, or null when it's not there any more. */
+  readSource(name: string): Promise<Uint8Array | null>
 }
 
 export type MemoryAdapter = NotesAdapter & {
   files: Map<string, { text: string; mtime: number }>
   trashed: string[]
   config: Map<string, string>
+  sources: Map<string, Uint8Array>
 }
 
 export function memoryAdapter(initial: Record<string, string> = {}, opts: { skipped?: string[] } = {}): MemoryAdapter {
@@ -36,10 +41,12 @@ export function memoryAdapter(initial: Record<string, string> = {}, opts: { skip
   const files = new Map(Object.entries(initial).map(([name, text]) => [name, { text, mtime: tick() }]))
   const trashed: string[] = []
   const config = new Map<string, string>()
+  const sources = new Map<string, Uint8Array>()
   return {
     files,
     trashed,
     config,
+    sources,
     async list() {
       const out = [...files].map(([name, f]) => ({ name, text: f.text, mtime: f.mtime }))
       out.sort((a, b) => (a.name < b.name ? -1 : 1))
@@ -66,6 +73,8 @@ export function memoryAdapter(initial: Record<string, string> = {}, opts: { skip
     async reveal() {},
     async getConfig(key) { return config.get(key) ?? null },
     async setConfig(key, value) { config.set(key, value) },
+    async saveSource(name, bytes) { sources.set(name, bytes.slice()) },
+    async readSource(name) { return sources.get(name)?.slice() ?? null },
   }
 }
 

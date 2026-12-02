@@ -4,10 +4,12 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::notes_fs::{self, FileEntry};
+use crate::sources;
 
 pub struct NotesState {
     folder: Mutex<PathBuf>,
@@ -129,4 +131,32 @@ pub fn config_set(state: State<NotesState>, key: String, value: String) -> Resul
     let mut config = state.config.lock().unwrap();
     config.insert(key, value);
     state.save_config(&config)
+}
+
+fn checked_source(name: &str) -> Result<&str, String> {
+    if sources::valid_source_name(name) { Ok(name) } else { Err(format!("Not a valid source name: {name}")) }
+}
+
+/// Keeps a copy of an imported chapter. The bytes are the raw request body; the name is in `x-name`.
+#[tauri::command]
+pub async fn source_save(state: State<'_, NotesState>, request: Request<'_>) -> Result<(), String> {
+    let name = request
+        .headers()
+        .get("x-name")
+        .ok_or("missing x-name")?
+        .to_str()
+        .map_err(|e| e.to_string())?
+        .to_string();
+    let InvokeBody::Raw(bytes) = request.body() else { return Err("expected file bytes".into()) };
+    sources::save(&state.folder(), checked_source(&name)?, bytes).map_err(|e| e.to_string())
+}
+
+/// The bytes of a kept chapter, or the error "missing" when it's gone.
+#[tauri::command]
+pub async fn source_read(state: State<'_, NotesState>, name: String) -> Result<Response, String> {
+    match sources::read(&state.folder(), checked_source(&name)?) {
+        Ok(bytes) => Ok(Response::new(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err("missing".into()),
+        Err(e) => Err(e.to_string()),
+    }
 }

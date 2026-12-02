@@ -60,3 +60,16 @@ describe('welcome notes', () => {
     for (const n of notes) expect(related(idx, n.file).length).toBeGreaterThan(0)
   })
 })
+
+describe('chapter sources', () => {
+  it('keeps a copy of an imported file and reads it back', async () => {
+    const a = memoryAdapter()
+    await a.saveSource('3f9a0c1e5b7d2a46.pdf', new Uint8Array([37, 80, 68, 70]))
+    expect(await a.readSource('3f9a0c1e5b7d2a46.pdf')).toEqual(new Uint8Array([37, 80, 68, 70]))
+    expect(a.sources.size).toBe(1)
+  })
+
+  it('answers null for a file that is not there', async () => {
+    expect(await memoryAdapter().readSource('0000000000000000.pdf')).toBeNull()
+  })
+})
