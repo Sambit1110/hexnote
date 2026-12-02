@@ -16,8 +16,11 @@ import { MapView } from '@/components/MapView'
 import { SettingsPanel, type Theme } from '@/components/SettingsPanel'
 import { PriorityPicker } from '@/components/PriorityPicker'
 import { ConfirmDelete } from '@/components/ConfirmDelete'
+import { ChapterDialog } from '@/components/ChapterDialog'
+import { importChapter, type ImportDeps } from '@/chapter/importChapter'
+import { readImages, readPdf } from '@/chapter/readPdf'
 
-export type Overlay = 'search' | 'settings' | 'delete' | null
+export type Overlay = 'search' | 'settings' | 'delete' | 'chapter' | null
 export type View = 'notes' | 'map'
 
 export function Mark({ className = '' }: { className?: string }) {
@@ -29,12 +32,17 @@ export function Mark({ className = '' }: { className?: string }) {
   )
 }
 
-export default function App({ adapter }: { adapter?: NotesAdapter }) {
+const READERS: Pick<ImportDeps, 'readPdf' | 'readImages'> = { readPdf, readImages }
+const hasFiles = (e: React.DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files')
+
+export default function App({ adapter, readers = READERS }: { adapter?: NotesAdapter; readers?: Pick<ImportDeps, 'readPdf' | 'readImages'> }) {
   const store = useMemo(() => adapter ?? (isTauri() ? tauriAdapter() : memoryAdapter()), [adapter])
   const hx = useHexnote(store)
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [view, setView] = useState<View>('notes')
   const [theme, setTheme] = useState<Theme>('system')
+  const [dropped, setDropped] = useState<File[] | undefined>()
+  const openChapter = (files?: File[]) => { setDropped(files); setOverlay('chapter') }
 
   // theme: follow the system unless the user picked light or dark
   useEffect(() => {
@@ -72,7 +80,14 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
   }, [])
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col" data-testid="app"
+      onDragOver={(e) => { if (hasFiles(e)) e.preventDefault() }}
+      onDrop={(e) => {
+        if (!hasFiles(e)) return
+        e.preventDefault()
+        const files = [...e.dataTransfer.files]
+        if (files.length && overlay !== 'chapter') openChapter(files)
+      }}>
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--rule)] px-4" data-tauri-drag-region>
         <div className="flex items-center gap-2">
           <Mark className="size-5" />
@@ -117,6 +132,7 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
           onFilter={hx.setFilter}
           onSelect={(id) => { setView('notes'); hx.select(id) }}
           onNew={() => { setView('notes'); hx.create() }}
+          onChapter={() => openChapter()}
           onSearch={() => setOverlay('search')}
         />
 
@@ -165,6 +181,19 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
           onChangeFolder={() => void hx.changeFolder()} onClose={() => setOverlay(null)} />
       )}
       {overlay === 'search' && <SearchDialog notes={hx.items} onOpen={(f) => { setView('notes'); hx.openFile(f) }} onClose={() => setOverlay(null)} />}
+
+      {overlay === 'chapter' && (
+        <ChapterDialog
+          initial={dropped}
+          onClose={() => { setOverlay(null); setDropped(undefined) }}
+          onImport={async (files, opts) => {
+            const { text } = await importChapter(files, { adapter: store, ...readers }, opts)
+            if (opts.signal?.aborted) return
+            setView('notes')
+            hx.addNote(text)
+          }}
+        />
+      )}
 
       {overlay === 'delete' && sel && (
         <ConfirmDelete title={sel.title} onCancel={() => setOverlay(null)} onConfirm={() => { hx.remove(sel.id); setOverlay(null) }} />

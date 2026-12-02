@@ -1,4 +1,4 @@
-import { Plus, Search } from 'lucide-react'
+import { BookOpen, Plus, Search } from 'lucide-react'
 import type { Item } from '@/app/useHexnote'
 import { ago, preview, type Filter } from '@/domain/order'
 import { PriorityDot } from './PriorityPicker'
@@ -10,13 +10,15 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'low', label: 'Low' },
 ]
 
-export function Sidebar({ notes, selectedId, filter, onFilter, onSelect, onNew, onSearch }: {
+export function Sidebar({ notes, selectedId, filter, onFilter, onSelect, onNew, onChapter, onSearch }: {
   notes: Item[]
   selectedId: string | null
   filter: Filter
   onFilter(f: Filter): void
   onSelect(id: string): void
   onNew(): void
+  /** Opens "Notes from a chapter". */
+  onChapter?(): void
   onSearch(): void
 }) {
   return (
@@ -77,6 +79,13 @@ export function Sidebar({ notes, selectedId, filter, onFilter, onSelect, onNew, 
           <span className="flex-1 text-left">New note</span>
           <kbd className="ui text-[10px] text-[var(--muted)]">⌘N</kbd>
         </button>
+        {onChapter && (
+          <button type="button" onClick={onChapter}
+            className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-sm hover:bg-[var(--surface)]">
+            <BookOpen className="size-4" aria-hidden />
+            <span className="flex-1 text-left">From a chapter</span>
+          </button>
+        )}
       </div>
     </aside>
   )
