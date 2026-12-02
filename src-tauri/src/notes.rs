@@ -160,3 +160,56 @@ pub async fn source_read(state: State<'_, NotesState>, name: String) -> Result<R
         Err(e) => Err(e.to_string()),
     }
 }
+
+#[cfg(test)]
+mod ipc_tests {
+    use super::*;
+    use tauri::ipc::CallbackFn;
+    use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, INVOKE_KEY};
+    use tauri::webview::InvokeRequest;
+
+    fn request(cmd: &str, body: InvokeBody, name: Option<&str>) -> InvokeRequest {
+        let mut headers = tauri::http::HeaderMap::new();
+        if let Some(n) = name {
+            headers.insert("x-name", n.parse().unwrap());
+        }
+        InvokeRequest {
+            cmd: cmd.into(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: "tauri://localhost".parse().unwrap(),
+            body,
+            headers,
+            invoke_key: INVOKE_KEY.to_string(),
+        }
+    }
+
+    #[test]
+    fn saves_raw_bytes_sent_from_the_page_and_reads_them_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = NotesState {
+            folder: Mutex::new(dir.path().to_path_buf()),
+            config_path: dir.path().join("config.json"),
+            config: Mutex::new(HashMap::new()),
+        };
+        let app = mock_builder()
+            .manage(state)
+            .invoke_handler(tauri::generate_handler![source_save, source_read])
+            .build(mock_context(noop_assets()))
+            .unwrap();
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
+
+        let bytes = b"%PDF-1.7 chapter".to_vec();
+        let saved = get_ipc_response(&webview, request("source_save", InvokeBody::Raw(bytes.clone()), Some("a5106bd1646c1e86.pdf")));
+        assert!(saved.is_ok(), "{saved:?}");
+        assert_eq!(std::fs::read(dir.path().join(".sources/a5106bd1646c1e86.pdf")).unwrap(), bytes);
+
+        let bad = get_ipc_response(&webview, request("source_save", InvokeBody::Raw(bytes), Some("../escape.pdf")));
+        assert!(bad.is_err());
+
+        let read = get_ipc_response(&webview, request("source_read", InvokeBody::Json(serde_json::json!({ "name": "a5106bd1646c1e86.pdf" })), None));
+        assert!(read.is_ok(), "{read:?}");
+        let missing = get_ipc_response(&webview, request("source_read", InvokeBody::Json(serde_json::json!({ "name": "0000000000000000.pdf" })), None));
+        assert_eq!(missing.unwrap_err(), serde_json::json!("missing"));
+    }
+}
