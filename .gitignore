@@ -27,3 +27,6 @@ dist-ssr
 # Rust build output
 src-tauri/target/
 .claude/
+
+# bundled PDF engine data and text reader, copied from node_modules at build time
+public/vendor/
