@@ -115,7 +115,8 @@ export function linesFromOcr(lines: OcrLine[], page: number): Line[] {
 // ---------- reading files
 
 let lib: Promise<Pdfjs> | null = null
-function browserPdfjs(): Promise<Pdfjs> {
+/** pdf.js with its worker, loaded the first time it's needed. */
+export function loadPdfjs(): Promise<Pdfjs> {
   lib ??= (async () => {
     const [mod, worker] = await Promise.all([
       import('pdfjs-dist/legacy/build/pdf.mjs'),
@@ -128,6 +129,11 @@ function browserPdfjs(): Promise<Pdfjs> {
 }
 
 const vendor = () => `${import.meta.env?.BASE_URL ?? '/'}vendor/pdfjs/`
+/** Where pdf.js finds its bundled fonts, character maps and decoders. */
+export const pdfDocParams = () => ({
+  cMapUrl: `${vendor()}cmaps/`, cMapPacked: true,
+  standardFontDataUrl: `${vendor()}standard_fonts/`, wasmUrl: `${vendor()}wasm/`, iccUrl: `${vendor()}iccs/`,
+})
 
 async function drawDefault(page: PDFPageProxy, scale: number): Promise<HTMLCanvasElement> {
   const v = page.getViewport({ scale })
@@ -155,11 +161,8 @@ const ITALIC = /italic|oblique/i
 
 export async function readPdf(bytes: Uint8Array, opts: ReadOptions = {}): Promise<ReadResult> {
   checkCancelled(opts.signal)
-  const { getDocument } = await (opts.pdfjs ?? browserPdfjs)()
-  const task = getDocument({
-    data: bytes.slice(), cMapUrl: `${vendor()}cmaps/`, cMapPacked: true,
-    standardFontDataUrl: `${vendor()}standard_fonts/`, wasmUrl: `${vendor()}wasm/`, iccUrl: `${vendor()}iccs/`,
-  })
+  const { getDocument } = await (opts.pdfjs ?? loadPdfjs)()
+  const task = getDocument({ data: bytes.slice(), ...pdfDocParams() })
   try {
     let doc
     try {

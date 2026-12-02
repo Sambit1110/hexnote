@@ -3,7 +3,12 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 
 vi.mock('@/components/Editor', () => ({
-  Editor: ({ value }: { value: string }) => <textarea aria-label="Note text" value={value} readOnly />,
+  Editor: ({ value, sources = [], onSource }: { value: string; sources?: { target: string; page: number; from: number }[]; onSource?(t: string, p: number, f: number): void }) => (
+    <div>
+      <textarea aria-label="Note text" value={value} readOnly />
+      {sources.map((l) => <button key={l.from} type="button" onClick={() => onSource?.(l.target, l.page, l.from)}>{`page link ${l.page}`}</button>)}
+    </div>
+  ),
 }))
 
 import App from '@/App'
@@ -37,6 +42,19 @@ describe('notes from a chapter', () => {
     expect(adapter.sources.size).toBe(1)
     expect(titles().filter((t) => t === 'Cell Structure')).toHaveLength(2)
     expect((screen.getByLabelText('Note text') as HTMLTextAreaElement).value).toContain('## Flashcards')
+  })
+
+  it('opens the original page from a page link, in place of Related', async () => {
+    const { user } = setup()
+    await screen.findByRole('list', { name: 'Notes' })
+    await user.click(screen.getByRole('button', { name: 'From a chapter' }))
+    await user.upload(screen.getByLabelText('Choose file'), pdf())
+    await user.click((await screen.findAllByRole('button', { name: 'page link 1' }))[0])
+    expect(screen.getByRole('complementary', { name: 'Original page' })).toBeInTheDocument()
+    expect(screen.getByText('Chapter 5.pdf · page 1')).toBeInTheDocument()
+    expect(screen.queryByRole('complementary', { name: 'Related' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.getByRole('complementary', { name: 'Related' })).toBeInTheDocument()
   })
 
   it('opens the dialog with files dropped on the window', async () => {

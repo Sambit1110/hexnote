@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Settings as SettingsIcon, Trash2 } from 'lucide-react'
 import { useHexnote } from '@/app/useHexnote'
 import { useShortcuts } from '@/app/useShortcuts'
@@ -10,6 +10,8 @@ import { Sidebar } from '@/components/Sidebar'
 import { Editor } from '@/components/Editor'
 import { linkAutocomplete } from '@/components/linkAutocomplete'
 import { RelatedPanel } from '@/components/RelatedPanel'
+import { SourcePanel, quoteBefore } from '@/components/SourcePanel'
+import { sourceLinks } from '@/domain/chapterNote'
 import { SearchDialog } from '@/components/SearchDialog'
 import { graph, related } from '@/domain/links'
 import { MapView } from '@/components/MapView'
@@ -66,6 +68,11 @@ export default function App({ adapter, readers = READERS }: { adapter?: NotesAda
   const byFile = useMemo(() => new Map(hx.items.map((i) => [i.file, i])), [hx.items])
   const mapGraph = useMemo(() => graph(hx.index), [hx.index])
   const openFromMap = (file: string) => { setView('notes'); hx.openFile(file) }
+  const [source, setSource] = useState<{ target: string; page: number; quote: string } | null>(null)
+  const selLinks = useMemo(() => (sel ? sourceLinks(sel.body) : []), [sel])
+  const sourceName = sel ? /^source-name:\s*(.+)$/m.exec(sel.extra)?.[1] : undefined
+  useEffect(() => { setSource(null) }, [sel?.id])
+  const loadSource = useCallback((name: string) => store.readSource(name), [store])
   const rv = useReviews(store)
   const today = dayOf(new Date())
   // cards from the most recently edited notes come first, so new cards follow what you're studying now
@@ -175,6 +182,11 @@ export default function App({ adapter, readers = READERS }: { adapter?: NotesAda
                   onChange={(v) => hx.updateBody(sel.id, v)}
                   mentions={hx.liveMentions}
                   onOpen={hx.openFile}
+                  sources={selLinks}
+                  onSource={(target, page, from) => {
+                    const link = selLinks.find((l) => l.from === from)
+                    setSource({ target, page, quote: link ? quoteBefore(sel.body, link) : '' })
+                  }}
                   focusToken={hx.focusToken}
                   extensions={completion}
                 />
@@ -190,7 +202,12 @@ export default function App({ adapter, readers = READERS }: { adapter?: NotesAda
           )}
         </main>
 
-        {hx.ready && sel && view === 'notes' && <RelatedPanel items={relatedItems} lookup={(f) => byFile.get(f)} onOpen={hx.openFile} />}
+        {hx.ready && sel && view === 'notes' && (source ? (
+          <SourcePanel target={source.target} name={sourceName} page={source.page} quote={source.quote}
+            load={loadSource} onPage={(page) => setSource((s) => (s ? { ...s, page, quote: '' } : s))} onClose={() => setSource(null)} />
+        ) : (
+          <RelatedPanel items={relatedItems} lookup={(f) => byFile.get(f)} onOpen={hx.openFile} />
+        ))}
       </div>
 
       {overlay === 'settings' && (
