@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Settings as SettingsIcon, Trash2 } from 'lucide-react'
 import { useHexnote } from '@/app/useHexnote'
 import { useShortcuts } from '@/app/useShortcuts'
@@ -10,15 +10,24 @@ import { Sidebar } from '@/components/Sidebar'
 import { Editor } from '@/components/Editor'
 import { linkAutocomplete } from '@/components/linkAutocomplete'
 import { RelatedPanel } from '@/components/RelatedPanel'
+import { SourcePanel, quoteBefore } from '@/components/SourcePanel'
+import { sourceLinks } from '@/domain/chapterNote'
 import { SearchDialog } from '@/components/SearchDialog'
 import { graph, related } from '@/domain/links'
 import { MapView } from '@/components/MapView'
 import { SettingsPanel, type Theme } from '@/components/SettingsPanel'
 import { PriorityPicker } from '@/components/PriorityPicker'
 import { ConfirmDelete } from '@/components/ConfirmDelete'
+import { ChapterDialog } from '@/components/ChapterDialog'
+import { importChapter, type ImportDeps } from '@/chapter/importChapter'
+import { readImages, readPdf } from '@/chapter/readPdf'
+import { ReviseView } from '@/components/ReviseView'
+import { useReviews } from '@/app/useReviews'
+import { parseCards } from '@/domain/cards'
+import { dayOf, queue } from '@/domain/review'
 
-export type Overlay = 'search' | 'settings' | 'delete' | null
-export type View = 'notes' | 'map'
+export type Overlay = 'search' | 'settings' | 'delete' | 'chapter' | null
+export type View = 'notes' | 'map' | 'revise'
 
 export function Mark({ className = '' }: { className?: string }) {
   return (
@@ -29,12 +38,17 @@ export function Mark({ className = '' }: { className?: string }) {
   )
 }
 
-export default function App({ adapter }: { adapter?: NotesAdapter }) {
+const READERS: Pick<ImportDeps, 'readPdf' | 'readImages'> = { readPdf, readImages }
+const hasFiles = (e: React.DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files')
+
+export default function App({ adapter, readers = READERS }: { adapter?: NotesAdapter; readers?: Pick<ImportDeps, 'readPdf' | 'readImages'> }) {
   const store = useMemo(() => adapter ?? (isTauri() ? tauriAdapter() : memoryAdapter()), [adapter])
   const hx = useHexnote(store)
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [view, setView] = useState<View>('notes')
   const [theme, setTheme] = useState<Theme>('system')
+  const [dropped, setDropped] = useState<File[] | undefined>()
+  const openChapter = (files?: File[]) => { setDropped(files); setOverlay('chapter') }
 
   // theme: follow the system unless the user picked light or dark
   useEffect(() => {
@@ -54,6 +68,16 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
   const byFile = useMemo(() => new Map(hx.items.map((i) => [i.file, i])), [hx.items])
   const mapGraph = useMemo(() => graph(hx.index), [hx.index])
   const openFromMap = (file: string) => { setView('notes'); hx.openFile(file) }
+  const [source, setSource] = useState<{ target: string; page: number; quote: string } | null>(null)
+  const selLinks = useMemo(() => (sel ? sourceLinks(sel.body) : []), [sel])
+  const sourceName = sel ? /^source-name:\s*(.+)$/m.exec(sel.extra)?.[1] : undefined
+  useEffect(() => { setSource(null) }, [sel?.id])
+  const loadSource = useCallback((name: string) => store.readSource(name), [store])
+  const rv = useReviews(store)
+  const today = dayOf(new Date())
+  // cards from the most recently edited notes come first, so new cards follow what you're studying now
+  const allCards = useMemo(() => [...hx.items].sort((a, b) => b.mtime - a.mtime).flatMap((i) => parseCards(i.body, i.file)), [hx.items])
+  const dueCount = useMemo(() => queue(allCards, rv.reviews, today).length, [allCards, rv.reviews, today])
 
   useShortcuts({
     newNote: () => { setView('notes'); hx.create() },
@@ -72,7 +96,14 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
   }, [])
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col" data-testid="app"
+      onDragOver={(e) => { if (hasFiles(e)) e.preventDefault() }}
+      onDrop={(e) => {
+        if (!hasFiles(e)) return
+        e.preventDefault()
+        const files = [...e.dataTransfer.files]
+        if (files.length && overlay !== 'chapter') openChapter(files)
+      }}>
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--rule)] px-4" data-tauri-drag-region>
         <div className="flex items-center gap-2">
           <Mark className="size-5" />
@@ -80,10 +111,13 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
           <span className="ui ml-1 rounded-full border border-[var(--rule)] px-2 py-0.5 text-[var(--muted)]">Beta</span>
         </div>
         <nav aria-label="View" className="flex items-center gap-1">
-          {(['notes', 'map'] as const).map((v) => (
-            <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} title={v === 'map' ? 'Map (⌘M)' : 'Notes'}
-              className={`ui rounded-full px-3 py-1.5 ${view === v ? 'bg-[var(--surface)] text-[var(--fg)]' : 'text-[var(--muted)] hover:text-[var(--fg)]'}`}>
-              {v === 'map' ? 'Map' : 'Notes'}
+          {(['notes', 'map', 'revise'] as const).map((v) => (
+            <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} title={v === 'map' ? 'Map (⌘M)' : v === 'revise' ? 'Revise today’s flashcards' : 'Notes'}
+              className={`ui flex items-center gap-1.5 rounded-full px-3 py-1.5 ${view === v ? 'bg-[var(--surface)] text-[var(--fg)]' : 'text-[var(--muted)] hover:text-[var(--fg)]'}`}>
+              {v === 'map' ? 'Map' : v === 'revise' ? (rv.ready && dueCount > 0 ? 'Revise ' : 'Revise') : 'Notes'}
+              {v === 'revise' && rv.ready && dueCount > 0 && (
+                <span className="min-w-5 rounded-full bg-[var(--color-amber)] px-1.5 text-center text-[11px] leading-5 text-[#151413]">{dueCount}</span>
+              )}
             </button>
           ))}
           <button type="button" onClick={() => setOverlay('settings')} aria-label="Settings" title="Settings (⌘,)"
@@ -117,11 +151,17 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
           onFilter={hx.setFilter}
           onSelect={(id) => { setView('notes'); hx.select(id) }}
           onNew={() => { setView('notes'); hx.create() }}
+          onChapter={() => openChapter()}
           onSearch={() => setOverlay('search')}
         />
 
         <main className="flex min-w-0 flex-1 flex-col">
-          {!hx.ready ? null : view === 'map' ? (
+          {!hx.ready ? null : view === 'revise' ? (
+            rv.ready ? (
+              <ReviseView cards={allCards} reviews={rv.reviews} today={today}
+                titleOf={(f) => byFile.get(f)?.title ?? f} onGrade={rv.grade} onOpen={openFromMap} />
+            ) : null
+          ) : view === 'map' ? (
             <MapView graph={mapGraph} selected={sel?.file ?? null} onOpen={openFromMap} />
           ) : sel ? (
             <>
@@ -142,6 +182,11 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
                   onChange={(v) => hx.updateBody(sel.id, v)}
                   mentions={hx.liveMentions}
                   onOpen={hx.openFile}
+                  sources={selLinks}
+                  onSource={(target, page, from) => {
+                    const link = selLinks.find((l) => l.from === from)
+                    setSource({ target, page, quote: link ? quoteBefore(sel.body, link) : '' })
+                  }}
                   focusToken={hx.focusToken}
                   extensions={completion}
                 />
@@ -157,7 +202,12 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
           )}
         </main>
 
-        {hx.ready && sel && view === 'notes' && <RelatedPanel items={relatedItems} lookup={(f) => byFile.get(f)} onOpen={hx.openFile} />}
+        {hx.ready && sel && view === 'notes' && (source ? (
+          <SourcePanel target={source.target} name={sourceName} page={source.page} quote={source.quote}
+            load={loadSource} onPage={(page) => setSource((s) => (s ? { ...s, page, quote: '' } : s))} onClose={() => setSource(null)} />
+        ) : (
+          <RelatedPanel items={relatedItems} lookup={(f) => byFile.get(f)} onOpen={hx.openFile} />
+        ))}
       </div>
 
       {overlay === 'settings' && (
@@ -165,6 +215,19 @@ export default function App({ adapter }: { adapter?: NotesAdapter }) {
           onChangeFolder={() => void hx.changeFolder()} onClose={() => setOverlay(null)} />
       )}
       {overlay === 'search' && <SearchDialog notes={hx.items} onOpen={(f) => { setView('notes'); hx.openFile(f) }} onClose={() => setOverlay(null)} />}
+
+      {overlay === 'chapter' && (
+        <ChapterDialog
+          initial={dropped}
+          onClose={() => { setOverlay(null); setDropped(undefined) }}
+          onImport={async (files, opts) => {
+            const { text } = await importChapter(files, { adapter: store, ...readers }, opts)
+            if (opts.signal?.aborted) return
+            setView('notes')
+            hx.addNote(text)
+          }}
+        />
+      )}
 
       {overlay === 'delete' && sel && (
         <ConfirmDelete title={sel.title} onCancel={() => setOverlay(null)} onConfirm={() => { hx.remove(sel.id); setOverlay(null) }} />

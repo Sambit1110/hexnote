@@ -1,6 +1,6 @@
 [package]
 name = "hexnote"
-version = "0.1.0"
+version = "0.2.0"
 description = "Hexnote: notes that link themselves, by Hextrove"
 authors = ["Hextrove"]
 edition = "2024"
@@ -37,3 +37,4 @@ strip = true
 
 [dev-dependencies]
 tempfile = "3"
+tauri = { version = "2", features = ["test"] }

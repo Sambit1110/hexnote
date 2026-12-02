@@ -251,6 +251,23 @@ export function useHexnote(adapter: NotesAdapter) {
     })
   }, [commit, enqueue, saver])
 
+  /** Adds a finished note (e.g. made from a chapter), opens it and saves it. Returns its file name. */
+  const addNote = useCallback((text: string): string => {
+    const parsed = parseNote('new.md', text, Date.now())
+    const taken = new Set(itemsRef.current.map((i) => i.file))
+    const file = fileNameFor(parsed.title, taken)
+    const it: Item = { ...parsed, file, id: newId(), mtime: Date.now() }
+    savedTitle.current.set(it.id, it.title)
+    commit([...itemsRef.current, it])
+    setFilter('all')
+    setSelectedId(it.id)
+    void enqueue(async () => {
+      saver.save(it.file, serializeNote(it))
+      await saver.flush()
+    })
+    return file
+  }, [commit, enqueue, saver])
+
   const remove = useCallback((id: string) => {
     const it = itemsRef.current.find((i) => i.id === id)
     if (!it) return
@@ -284,6 +301,7 @@ export function useHexnote(adapter: NotesAdapter) {
     select: setSelectedId,
     openFile,
     create,
+    addNote,
     remove,
     updateBody: (id: string, body: string) => update(id, { body }),
     setPriority: (id: string, priority: Priority) => update(id, { priority }),

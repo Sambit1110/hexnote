@@ -6,6 +6,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { tags as t } from '@lezer/highlight'
 import type { Mention } from '@/domain/links'
+import type { SourceLink } from '@/domain/chapterNote'
 
 const setMentions = StateEffect.define<Mention[]>()
 
@@ -23,6 +24,28 @@ const mentionField = StateField.define<DecorationSet>({
           attributes: { 'data-target': m.target, title: '⌘-click to open' },
         }).range(m.from, m.to))
       deco = Decoration.set(marks, true)
+    }
+    return deco
+  },
+  provide: (f) => EditorView.decorations.from(f),
+})
+
+const setSources = StateEffect.define<SourceLink[]>()
+
+/** Page links in chapter notes: `[p. 3](src:…#3)`, opened with ⌘/Ctrl-click. */
+const sourceField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes)
+    for (const e of tr.effects) {
+      if (!e.is(setSources)) continue
+      const len = tr.state.doc.length
+      deco = Decoration.set(e.value
+        .filter((l) => l.from < l.to && l.to <= len)
+        .map((l) => Decoration.mark({
+          class: 'cm-hx-src',
+          attributes: { 'data-src': l.target, 'data-page': String(l.page), 'data-from': String(l.from), title: '⌘-click to see this page' },
+        }).range(l.from, l.to)), true)
     }
     return deco
   },
@@ -53,6 +76,7 @@ const theme = EditorView.theme({
   '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': { backgroundColor: 'color-mix(in srgb, var(--color-amber) 30%, transparent)' },
   '.cm-hx-mention': { textDecoration: 'underline', textDecorationColor: 'var(--color-amber)', textDecorationThickness: '2px', textUnderlineOffset: '4px', cursor: 'pointer' },
   '.cm-hx-link': { color: 'var(--color-amber)', cursor: 'pointer' },
+  '.cm-hx-src': { color: 'var(--muted)', fontSize: '0.85em', cursor: 'pointer', textDecoration: 'underline dotted', textUnderlineOffset: '3px' },
   '.cm-placeholder': { color: 'var(--muted)' },
   '&.cm-editor .cm-tooltip.cm-tooltip-autocomplete': { border: '1px solid var(--rule)', backgroundColor: 'var(--surface)', borderRadius: '10px', overflow: 'hidden', boxShadow: '0 12px 32px -12px rgba(0,0,0,.35)' },
   '&.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--font-ui)', fontSize: '14px', maxHeight: '15em', padding: '4px' },
@@ -65,6 +89,9 @@ export interface EditorProps {
   onChange(v: string): void
   mentions: Mention[]
   onOpen(file: string): void
+  /** Page links to the original chapter, and what ⌘-clicking one does. */
+  sources?: SourceLink[]
+  onSource?(target: string, page: number, from: number): void
   /** Bump to move keyboard focus into the editor. */
   focusToken?: number
   /** Extra extensions (e.g. [[ completion). */
@@ -72,12 +99,12 @@ export interface EditorProps {
 }
 
 /** CodeMirror with live Markdown styling. Mount one per note (key it by note id) so undo history stays per note. */
-export function Editor({ value, onChange, mentions, onOpen, focusToken, extensions = [] }: EditorProps) {
+export function Editor({ value, onChange, mentions, onOpen, sources, onSource, focusToken, extensions = [] }: EditorProps) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const applying = useRef(false)
-  const cb = useRef({ onChange, onOpen })
-  cb.current = { onChange, onOpen }
+  const cb = useRef({ onChange, onOpen, onSource })
+  cb.current = { onChange, onOpen, onSource }
 
   useEffect(() => {
     const v = new EditorView({
@@ -93,6 +120,7 @@ export function Editor({ value, onChange, mentions, onOpen, focusToken, extensio
           EditorView.contentAttributes.of({ 'aria-label': 'Note text', spellcheck: 'true' }),
           placeholder('Start writing…'),
           mentionField,
+          sourceField,
           theme,
           ...extensions,
           EditorView.updateListener.of((u) => {
@@ -100,6 +128,12 @@ export function Editor({ value, onChange, mentions, onOpen, focusToken, extensio
           }),
           EditorView.domEventHandlers({
             mousedown(e) {
+              const src = (e.target as HTMLElement).closest('[data-src]')
+              if (src && (e.metaKey || e.ctrlKey) && cb.current.onSource) {
+                e.preventDefault()
+                cb.current.onSource(src.getAttribute('data-src')!, Number(src.getAttribute('data-page')), Number(src.getAttribute('data-from')))
+                return true
+              }
               const el = (e.target as HTMLElement).closest('[data-target]')
               if (el && (e.metaKey || e.ctrlKey)) {
                 e.preventDefault()
@@ -130,6 +164,10 @@ export function Editor({ value, onChange, mentions, onOpen, focusToken, extensio
   useEffect(() => {
     view.current?.dispatch({ effects: setMentions.of(mentions) })
   }, [mentions])
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: setSources.of(sources ?? []) })
+  }, [sources])
 
   useEffect(() => {
     if (focusToken) view.current?.focus()

@@ -1,5 +1,6 @@
 mod notes;
 mod notes_fs;
+mod sources;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -48,6 +49,8 @@ pub fn run() {
             notes::notes_reveal,
             notes::config_get,
             notes::config_set,
+            notes::source_save,
+            notes::source_read,
         ]);
 
     // macOS app menu. The stock Quit item ends the process without warning the window,

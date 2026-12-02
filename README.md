@@ -33,6 +33,16 @@ Get the latest version from **[hextrove.pages.dev](https://hextrove.pages.dev/#a
 - **Your files.** Notes are `.md` files in `Documents/Hexnote` (changeable in Settings), readable by any other app. Writes are atomic, deletes go to the Trash, and Hexnote saves before it quits.
 - **Keyboard first.** ⌘N new note · ⌘K search · ⌘M map · ⌘1/2/3 priority (⌘0 clears) · ⌘, settings. Use Ctrl on Windows and Linux.
 
+## Notes from a chapter (new in 0.2)
+
+- **Drop in a chapter.** A PDF, or photos of the pages (JPG, PNG, WebP), up to 120 pages. Click **From a chapter** or drag the file onto the window.
+- **Revision notes in seconds.** Hexnote finds the headings, definitions, formulas, lists and key terms, and copies them into a new note. Nothing is made up: every line comes from the book.
+- **Page links.** Every line ends with its page number. ⌘-click it (Ctrl-click on Windows and Linux) to see the original page, with that line highlighted.
+- **Flashcards, made for you.** Each note ends with cards built from its definitions, terms and lists. Write your own anywhere: `Question :: Answer` on its own line.
+- **Revise every day.** The Revise tab shows the cards due today. Press Space to see the answer, then 1 Forgot, 2 Hard or 3 Easy. Cards you know come back less often (up to every 90 days); new cards are limited to 20 a day.
+- **Scans work too.** Pages without text, and photos, are read by a text reader built into the app. Still nothing leaves your computer.
+- The original file is kept beside your notes in `.sources`, so page links keep working.
+
 ## Develop
 
 Requires Node.js 20.19+ and Rust (stable).

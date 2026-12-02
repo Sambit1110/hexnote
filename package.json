@@ -1,10 +1,13 @@
 {
   "name": "hexnote",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
+    "vendor": "node scripts/vendor.mjs",
+    "predev": "node scripts/vendor.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/vendor.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
@@ -22,12 +25,15 @@
     "@lezer/highlight": "^1.2.5",
     "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/api": "~2.12.0",
+    "@tesseract.js-data/eng": "^1.0.0",
     "d3-force": "^3.0.1",
     "lucide-react": "^1.84.0",
     "motion": "^14.14.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "tailwindcss": "^4.3.5"
+    "tailwindcss": "^4.3.5",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
@@ -39,6 +45,7 @@
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.0.2",
     "jsdom": "^31.0.1",
+    "pdf-lib": "^1.17.1",
     "typescript": "~6.0.3",
     "vite": "^8.0.16",
     "vitest": "^5.1.2"

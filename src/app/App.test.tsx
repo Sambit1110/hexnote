@@ -36,11 +36,11 @@ describe('Hexnote main screen', () => {
   })
   afterEach(() => vi.useRealTimers())
 
-  it('seeds three linked welcome notes on first run and opens the first', async () => {
+  it('seeds four linked welcome notes on first run and opens the first', async () => {
     const { adapter } = setup({}, false)
-    expect(await titles()).toEqual(['Welcome to Hexnote', 'Priorities and the map', 'How linking works'])
+    expect(await titles()).toEqual(['Welcome to Hexnote', 'Priorities and the map', 'How to revise', 'How linking works'])
     expect((screen.getByRole('textbox', { name: 'Note text' }) as HTMLTextAreaElement).value).toContain('# Welcome to Hexnote')
-    expect(adapter.files.size).toBe(3)
+    expect(adapter.files.size).toBe(4)
     expect(adapter.config.get('welcomed')).toBe('true')
   })
 

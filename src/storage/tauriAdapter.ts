@@ -13,5 +13,15 @@ export function tauriAdapter(): NotesAdapter {
     reveal: () => invoke<void>('notes_reveal'),
     getConfig: (key) => invoke<string | null>('config_get', { key }),
     setConfig: (key, value) => invoke<void>('config_set', { key, value }),
+    // the file travels as the raw request body; its name in a header
+    saveSource: (name, bytes) => invoke<void>('source_save', bytes, { headers: { 'x-name': encodeURIComponent(name) } }),
+    async readSource(name) {
+      try {
+        return new Uint8Array(await invoke<ArrayBuffer>('source_read', { name }))
+      } catch (e) {
+        if (String(e) === 'missing') return null
+        throw e
+      }
+    },
   }
 }
