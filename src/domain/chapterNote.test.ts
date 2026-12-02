@@ -41,6 +41,11 @@ describe('cardsFor', () => {
     const ch: Chapter = { ...chapter, sections: [{ heading: 'x', page: 1, points: [{ kind: 'definition', text: 'DNA is the molecule of heredity in cells.', term: 'DNA', page: 1 }] }] }
     expect(cardsFor(ch)[0].question).toBe('What is DNA?')
   })
+
+  it('lowercases a leading "The" but keeps the capitals after it', () => {
+    const ch: Chapter = { ...chapter, sections: [{ heading: 'x', page: 1, points: [{ kind: 'definition', text: 'The SI unit of force is called the newton.', term: 'The SI unit of force', page: 1 }] }] }
+    expect(cardsFor(ch)[0].question).toBe('What is the SI unit of force?')
+  })
 })
 
 describe('chapterMarkdown', () => {

@@ -13,6 +13,7 @@ const termRe = (term: string) => new RegExp(`(^|[^\\w])(${escapeRe(term)})(?=$|[
 
 /** "Osmosis" → "osmosis", but "DNA" and "Newton's law" keep their capitals. */
 function asked(term: string): string {
+  if (/^(The|A|An)\s/.test(term)) return term[0].toLowerCase() + term.slice(1)
   return /^[A-Z][a-z]/.test(term) && !/\s[A-Z]/.test(term) ? term[0].toLowerCase() + term.slice(1) : term
 }
 
